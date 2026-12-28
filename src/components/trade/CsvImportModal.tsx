@@ -19,6 +19,7 @@ const EMPTY_MAPPING: CsvColumnMapping = {
   stopLoss: '',
   takeProfit: '',
   exitPrice: '',
+  exitLegs: '',
   quantity: '',
   contractMultiplier: '',
   fees: '',
@@ -37,6 +38,7 @@ const MAPPING_FIELDS: Array<{ key: keyof CsvColumnMapping; label: string; requir
   { key: 'stopLoss', label: 'Stop Loss' },
   { key: 'takeProfit', label: 'Take Profit' },
   { key: 'exitPrice', label: 'Exit Price' },
+  { key: 'exitLegs', label: 'Exit Fills (JSON)' },
   { key: 'quantity', label: 'Quantity / Lots' },
   { key: 'contractMultiplier', label: 'Contract Multiplier' },
   { key: 'fees', label: 'Fees / Commission' },
@@ -79,6 +81,7 @@ export function CsvImportModal({ open, onClose }: CsvImportModalProps) {
       stopLoss: guessColumn(parsed.headers, ['stoploss', 'sl']),
       takeProfit: guessColumn(parsed.headers, ['takeprofit', 'tp']),
       exitPrice: guessColumn(parsed.headers, ['exitprice', 'closeprice', 'exit']),
+      exitLegs: guessColumn(parsed.headers, ['exitlegs', 'exitfills']),
       quantity: guessColumn(parsed.headers, ['quantity', 'volume', 'lots', 'size']),
       contractMultiplier: guessColumn(parsed.headers, ['multiplier', 'contract']),
       fees: guessColumn(parsed.headers, ['fees', 'commission']),
@@ -106,6 +109,8 @@ export function CsvImportModal({ open, onClose }: CsvImportModalProps) {
       }
       await importTrades(drafts);
       onClose();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Trade import failed.', 'error');
     } finally {
       setImporting(false);
     }

@@ -45,7 +45,11 @@ export function TradeDetailModal({ trade, onClose }: TradeDetailModalProps) {
     trade.stopLoss,
     trade.entryPrice,
     ...(trade.takeProfit !== null ? [trade.takeProfit] : []),
-    ...(trade.exitPrice !== null ? [trade.exitPrice] : []),
+    ...(trade.exitLegs?.length
+      ? trade.exitLegs.map((leg) => leg.price)
+      : trade.exitPrice !== null
+        ? [trade.exitPrice]
+        : []),
   ];
   const minP = Math.min(...prices);
   const maxP = Math.max(...prices);
@@ -61,6 +65,7 @@ export function TradeDetailModal({ trade, onClose }: TradeDetailModalProps) {
       stopLoss: trade.stopLoss,
       takeProfit: trade.takeProfit,
       exitPrice: trade.exitPrice,
+      exitLegs: trade.exitLegs,
       quantity: trade.quantity,
       contractMultiplier: trade.contractMultiplier,
       fees: trade.fees,
@@ -141,7 +146,9 @@ export function TradeDetailModal({ trade, onClose }: TradeDetailModalProps) {
               </div>
             </div>
             <div className="rounded-xl border border-hairline bg-elevated/60 p-3">
-              <div className="text-[10px] uppercase tracking-wider text-text-muted">Realized R</div>
+              <div className="text-[10px] uppercase tracking-wider text-text-muted">
+                Weighted Realized R
+              </div>
               <div className="tabular-nums-mono mt-0.5 text-base font-bold text-text-primary">
                 {formatR(realizedR)}
               </div>
@@ -173,9 +180,15 @@ export function TradeDetailModal({ trade, onClose }: TradeDetailModalProps) {
               {[
                 { label: 'SL', price: trade.stopLoss, color: 'bg-loss text-loss' },
                 { label: 'ENTRY', price: trade.entryPrice, color: 'bg-cyan-accent text-cyan-accent' },
-                ...(trade.exitPrice !== null
-                  ? [{ label: 'EXIT', price: trade.exitPrice, color: 'bg-text-primary text-text-primary' }]
-                  : []),
+                ...(trade.exitLegs?.length
+                  ? trade.exitLegs.map((leg, legIndex) => ({
+                      label: `EXIT ${legIndex + 1}`,
+                      price: leg.price,
+                      color: 'bg-text-primary text-text-primary',
+                    }))
+                  : trade.exitPrice !== null
+                    ? [{ label: 'EXIT', price: trade.exitPrice, color: 'bg-text-primary text-text-primary' }]
+                    : []),
                 ...(trade.takeProfit !== null
                   ? [{ label: 'TP', price: trade.takeProfit, color: 'bg-profit text-profit' }]
                   : []),
@@ -216,12 +229,43 @@ export function TradeDetailModal({ trade, onClose }: TradeDetailModalProps) {
                 </span>
               </div>
               <div>
-                <span className="text-text-muted">Exit:</span>{' '}
+                <span className="text-text-muted">Avg Exit:</span>{' '}
                 <span className="tabular-nums-mono text-text-primary">
                   {formatPrice(trade.exitPrice, trade.instrument)}
                 </span>
               </div>
             </div>
+            {trade.exitLegs && trade.exitLegs.length > 0 && (
+              <div className="mt-3 space-y-1.5 border-t border-hairline pt-3">
+                <div className="grid grid-cols-[1fr_1fr_1fr] text-[10px] uppercase tracking-wider text-text-muted">
+                  <span>Exit fill</span>
+                  <span>Quantity @ price</span>
+                  <span className="text-right">Gross PnL</span>
+                </div>
+                {trade.exitLegs.map((leg, index) => {
+                  const grossPnl =
+                    (trade.direction === 'LONG'
+                      ? leg.price - trade.entryPrice
+                      : trade.entryPrice - leg.price) *
+                    leg.quantity *
+                    trade.contractMultiplier;
+                  return (
+                    <div
+                      key={`${leg.quantity}-${leg.price}-${index}`}
+                      className="grid grid-cols-[1fr_1fr_1fr] text-[11px]"
+                    >
+                      <span className="text-text-primary">Exit {index + 1}</span>
+                      <span className="tabular-nums-mono text-text-primary">
+                        {leg.quantity} @ {formatPrice(leg.price, trade.instrument)}
+                      </span>
+                      <span className={`tabular-nums-mono text-right ${grossPnl >= 0 ? 'text-profit' : 'text-loss'}`}>
+                        {formatCurrency(grossPnl, currency, { signed: true })}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Psychology & Notes */}

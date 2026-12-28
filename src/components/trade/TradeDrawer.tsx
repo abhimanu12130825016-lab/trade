@@ -6,11 +6,13 @@ import {
   Check,
   Image as ImageIcon,
   Minus,
+  Plus,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { computeTradeMetrics, validateTradeSanity } from '../../lib/analytics';
-import { formatCurrency, formatR } from '../../lib/format';
+import { formatCurrency, formatPrice, formatR } from '../../lib/format';
 import {
   inferAssetPreset,
   MULTIPLIER_PRESETS,
@@ -22,6 +24,7 @@ import type {
   EmotionTag,
   RuleCheckStatus,
   TradeDirection,
+  TradeExit,
   TradeStatus,
   TradingSession,
 } from '../../types';
@@ -61,6 +64,11 @@ function parseOptionalNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+interface ExitLegInput {
+  quantity: string;
+  price: string;
+}
+
 export function TradeDrawer() {
   const {
     drawerOpen,
@@ -86,7 +94,9 @@ export function TradeDrawer() {
   const [entryPrice, setEntryPrice] = useState('');
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
-  const [exitPrice, setExitPrice] = useState('');
+  const [exitLegInputs, setExitLegInputs] = useState<ExitLegInput[]>([
+    { quantity: '0.25', price: '' },
+  ]);
   const [quantity, setQuantity] = useState('1');
   const [contractMultiplier, setContractMultiplier] = useState('100');
   const [fees, setFees] = useState('0');
@@ -118,8 +128,20 @@ export function TradeDrawer() {
       setEntryPrice(String(editingTrade.entryPrice));
       setStopLoss(String(editingTrade.stopLoss));
       setTakeProfit(editingTrade.takeProfit !== null ? String(editingTrade.takeProfit) : '');
-      setExitPrice(editingTrade.exitPrice !== null ? String(editingTrade.exitPrice) : '');
       setQuantity(String(editingTrade.quantity));
+      setExitLegInputs(
+        editingTrade.exitLegs?.length
+          ? editingTrade.exitLegs.map((leg) => ({
+              quantity: String(leg.quantity),
+              price: String(leg.price),
+            }))
+          : [
+              {
+                quantity: String(editingTrade.quantity),
+                price: editingTrade.exitPrice !== null ? String(editingTrade.exitPrice) : '',
+              },
+            ],
+      );
       setContractMultiplier(String(editingTrade.contractMultiplier));
       setFees(String(editingTrade.fees));
       setInitialRiskOverride(
@@ -155,8 +177,8 @@ export function TradeDrawer() {
       setEntryPrice('');
       setStopLoss('');
       setTakeProfit('');
-      setExitPrice('');
       setQuantity('0.25');
+      setExitLegInputs([{ quantity: '0.25', price: '' }]);
       setContractMultiplier('100');
       setFees('0');
       setInitialRiskOverride('');
@@ -185,12 +207,25 @@ export function TradeDrawer() {
   const entryNum = Number(entryPrice) || 0;
   const slNum = Number(stopLoss) || 0;
   const tpNum = parseOptionalNumber(takeProfit);
-  const exitNum = parseOptionalNumber(exitPrice);
   const qtyNum = Math.max(0, Number(quantity) || 0);
   const multNum = Math.max(0.0001, Number(contractMultiplier) || 1);
   const feesNum = Math.max(0, Number(fees) || 0);
   const riskOvNum = parseOptionalNumber(initialRiskOverride);
   const pnlOvNum = parseOptionalNumber(manualPnlOverride);
+  const parsedExitLegs: TradeExit[] = exitLegInputs.flatMap((leg) => {
+    const legQuantity = parseOptionalNumber(leg.quantity);
+    const legPrice = parseOptionalNumber(leg.price);
+    return legQuantity !== null && legQuantity > 0 && legPrice !== null && legPrice > 0
+      ? [{ quantity: legQuantity, price: legPrice }]
+      : [];
+  });
+  const filledExitQuantity = parsedExitLegs.reduce((sum, leg) => sum + leg.quantity, 0);
+
+  const updateExitLeg = (index: number, patch: Partial<ExitLegInput>) => {
+    setExitLegInputs((previous) =>
+      previous.map((leg, legIndex) => (legIndex === index ? { ...leg, ...patch } : leg)),
+    );
+  };
 
   const liveCalc = useMemo(
     () =>
@@ -199,7 +234,8 @@ export function TradeDrawer() {
         entryPrice: entryNum,
         stopLoss: slNum,
         takeProfit: tpNum,
-        exitPrice: status === 'CLOSED' ? exitNum : null,
+        exitPrice: null,
+        exitLegs: status === 'CLOSED' ? parsedExitLegs : [],
         quantity: qtyNum,
         contractMultiplier: multNum,
         fees: feesNum,
@@ -212,7 +248,7 @@ export function TradeDrawer() {
       entryNum,
       slNum,
       tpNum,
-      exitNum,
+      exitLegInputs,
       status,
       qtyNum,
       multNum,
@@ -291,9 +327,30 @@ export function TradeDrawer() {
       setFormError('Quantity / Lots must be greater than 0.');
       return;
     }
-    if (status === 'CLOSED' && exitNum === null && pnlOvNum === null) {
-      setFormError('Provide an Exit Price (or Manual Net PnL Override) for closed trades.');
-      return;
+    if (status === 'CLOSED') {
+      const incompleteExit = exitLegInputs.some((leg) => {
+        const hasQuantity = leg.quantity.trim() !== '';
+        const hasPrice = leg.price.trim() !== '';
+        if (!hasQuantity && !hasPrice) return false;
+        const legQuantity = parseOptionalNumber(leg.quantity);
+        const legPrice = parseOptionalNumber(leg.price);
+        return legQuantity === null || legQuantity <= 0 || legPrice === null || legPrice <= 0;
+      });
+      if (incompleteExit) {
+        setFormError('Each exit fill needs a quantity and a price greater than 0.');
+        return;
+      }
+      if (parsedExitLegs.length === 0 && pnlOvNum === null) {
+        setFormError('Add at least one exit fill or provide a Manual Net PnL Override.');
+        return;
+      }
+      if (
+        parsedExitLegs.length > 0 &&
+        Math.abs(filledExitQuantity - qtyNum) > Math.max(0.0000001, qtyNum * 0.000001)
+      ) {
+        setFormError(`Exit quantities must total the position size (${qtyNum}).`);
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -307,7 +364,8 @@ export function TradeDrawer() {
         entryPrice: entryNum,
         stopLoss: slNum,
         takeProfit: tpNum,
-        exitPrice: status === 'CLOSED' ? exitNum : null,
+        exitPrice: status === 'CLOSED' ? liveCalc.averageExitPrice : null,
+        exitLegs: status === 'CLOSED' ? parsedExitLegs : [],
         quantity: qtyNum,
         contractMultiplier: multNum,
         fees: feesNum,
@@ -372,7 +430,7 @@ export function TradeDrawer() {
 
             {/* Live Calculation Card */}
             <div className="rounded-xl border border-cyan-accent/30 bg-obsidian p-3.5">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-text-muted">
                     Calculated Risk
@@ -414,7 +472,7 @@ export function TradeDrawer() {
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-text-muted">
-                    Realized R / Outcome
+                    Weighted Realized R / Outcome
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5">
                     <span className="tabular-nums-mono text-sm font-bold text-text-primary">
@@ -580,21 +638,79 @@ export function TradeDrawer() {
                   className="tabular-nums-mono w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-profit focus:border-profit focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-text-muted">
-                  Exit Price {status === 'CLOSED' ? '*' : '(open)'}
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  disabled={status === 'OPEN'}
-                  value={exitPrice}
-                  onChange={(e) => setExitPrice(e.target.value)}
-                  placeholder="2666.00"
-                  className="tabular-nums-mono w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-text-primary focus:border-cyan-accent focus:outline-none disabled:opacity-40"
-                />
-              </div>
             </div>
+
+            {/* Exit executions */}
+            {status === 'CLOSED' && (
+              <div className="space-y-2 rounded-xl border border-hairline bg-elevated/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-medium text-text-primary">Exit executions</div>
+                    <div className="tabular-nums-mono text-[10px] text-text-muted">
+                      Filled {filledExitQuantity} / {qtyNum} · Avg exit{' '}
+                      {liveCalc.averageExitPrice !== null
+                        ? formatPrice(liveCalc.averageExitPrice, instrument)
+                        : '—'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExitLegInputs((previous) => [...previous, { quantity: '', price: '' }])}
+                    className="inline-flex items-center gap-1 rounded-md border border-hairline bg-obsidian px-2 py-1 text-[10px] font-medium text-cyan-accent hover:border-cyan-accent/50"
+                  >
+                    <Plus className="h-3 w-3" /> Add exit
+                  </button>
+                </div>
+                <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-[10px] text-text-muted">
+                  <span>Quantity</span>
+                  <span>Exit price</span>
+                  <span className="w-7" />
+                </div>
+                {exitLegInputs.map((leg, index) => (
+                  <div key={index} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={leg.quantity}
+                      onChange={(e) => updateExitLeg(index, { quantity: e.target.value })}
+                      aria-label={`Exit ${index + 1} quantity`}
+                      placeholder="Qty"
+                      className="tabular-nums-mono min-w-0 rounded-md border border-hairline bg-obsidian px-2 py-1.5 text-xs text-text-primary focus:border-cyan-accent focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={leg.price}
+                      onChange={(e) => updateExitLeg(index, { price: e.target.value })}
+                      aria-label={`Exit ${index + 1} price`}
+                      placeholder="Price"
+                      className="tabular-nums-mono min-w-0 rounded-md border border-hairline bg-obsidian px-2 py-1.5 text-xs text-text-primary focus:border-cyan-accent focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExitLegInputs((previous) =>
+                          previous.length > 1 ? previous.filter((_, legIndex) => legIndex !== index) : previous,
+                        )
+                      }
+                      disabled={exitLegInputs.length === 1}
+                      className="rounded-md p-1.5 text-text-muted hover:text-loss disabled:opacity-30"
+                      aria-label={`Remove exit ${index + 1}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {parsedExitLegs.length > 0 && (
+                  <p className="tabular-nums-mono text-[10px] text-text-muted">
+                    Average realized R:{' '}
+                    {liveCalc.realizedR !== null ? `${liveCalc.realizedR.toFixed(2)}R` : '—'}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Sizing & Multipliers */}
             <div className="space-y-2 rounded-xl border border-hairline bg-elevated/40 p-3">
@@ -624,7 +740,19 @@ export function TradeDrawer() {
                     step="any"
                     required
                     value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
+                    onChange={(e) => {
+                      const nextQuantity = e.target.value;
+                      setQuantity(nextQuantity);
+                      setExitLegInputs((previous) => {
+                        if (
+                          previous.length === 1 &&
+                          Number(previous[0].quantity) === qtyNum
+                        ) {
+                          return [{ ...previous[0], quantity: nextQuantity }];
+                        }
+                        return previous;
+                      });
+                    }}
                     className="tabular-nums-mono w-full rounded-md border border-hairline bg-obsidian px-2 py-1.5 text-xs text-text-primary focus:border-cyan-accent focus:outline-none"
                   />
                 </div>

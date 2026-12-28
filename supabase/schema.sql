@@ -82,6 +82,7 @@ create table if not exists public.trades (
   stop_loss numeric not null,
   take_profit numeric,
   exit_price numeric,
+  exit_legs jsonb not null default '[]'::jsonb,
   quantity numeric not null check (quantity > 0),
   contract_multiplier numeric not null default 1 check (contract_multiplier > 0),
   fees numeric not null default 0 check (fees >= 0),
@@ -102,6 +103,9 @@ create table if not exists public.trades (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.trades
+  add column if not exists exit_legs jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_trades_user_opened on public.trades (user_id, opened_at desc);
 create index if not exists idx_trades_user_closed on public.trades (user_id, closed_at desc);

@@ -89,6 +89,33 @@ describe('Trade core math', () => {
     expect(res.outcome).toBe('WIN');
   });
 
+  it('calculates weighted average exit, aggregate PnL, and realized R across partial exits', () => {
+    const res = computeTradeMetrics({
+      direction: 'LONG',
+      entryPrice: 100,
+      stopLoss: 90,
+      takeProfit: 120,
+      exitPrice: null,
+      exitLegs: [
+        { quantity: 1, price: 110 },
+        { quantity: 2, price: 105 },
+      ],
+      quantity: 3,
+      contractMultiplier: 2,
+      fees: 3,
+      initialRiskUsdOverride: null,
+      manualPnlOverride: null,
+      beToleranceUsd: 2,
+    });
+
+    expect(res.averageExitPrice).toBeCloseTo(106.6667, 3);
+    expect(res.grossDelta).toBeCloseTo(6.6667, 3);
+    expect(res.computedPnl).toBe(37);
+    expect(res.netPnl).toBe(37);
+    expect(res.initialRiskUsd).toBe(60);
+    expect(res.realizedR).toBeCloseTo(37 / 60);
+  });
+
   it('guards against divide-by-zero when SL === Entry', () => {
     expect(calculatePlannedRR(100, 100, 120)).toBeNull();
     const res = computeTradeMetrics({

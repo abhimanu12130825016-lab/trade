@@ -44,6 +44,11 @@ export interface Profile {
   createdAt: string;
 }
 
+export interface TradeExit {
+  quantity: number;
+  price: number;
+}
+
 export interface Trade {
   id: string;
   userId: string;
@@ -54,6 +59,7 @@ export interface Trade {
   stopLoss: number;
   takeProfit: number | null;
   exitPrice: number | null;
+  exitLegs?: TradeExit[];
   quantity: number;
   contractMultiplier: number;
   fees: number;
@@ -87,6 +93,7 @@ export interface TradeDraft {
   stopLoss: number;
   takeProfit: number | null;
   exitPrice: number | null;
+  exitLegs?: TradeExit[];
   quantity: number;
   contractMultiplier: number;
   fees: number;

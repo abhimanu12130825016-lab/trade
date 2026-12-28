@@ -4,6 +4,7 @@ import type {
   Rule,
   Trade,
   TradeDirection,
+  TradeExit,
   TradeOutcome,
   TradeRuleCheck,
 } from '../types';
@@ -18,6 +19,7 @@ export interface TradeCalculationInput {
   stopLoss: number;
   takeProfit: number | null;
   exitPrice: number | null;
+  exitLegs?: TradeExit[];
   quantity: number;
   contractMultiplier: number;
   fees: number;
@@ -31,6 +33,7 @@ export interface TradeCalculationResult {
   rewardDistance: number | null;
   plannedRR: number | null;
   grossDelta: number | null;
+  averageExitPrice: number | null;
   computedPnl: number | null;
   netPnl: number | null;
   initialRiskUsd: number;
@@ -67,6 +70,18 @@ export function calculateGrossDelta(
   exitPrice: number,
 ): number {
   return direction === 'LONG' ? exitPrice - entryPrice : entryPrice - exitPrice;
+}
+
+export function calculateAverageExitPrice(exitLegs: TradeExit[]): number | null {
+  const validLegs = exitLegs.filter(
+    (leg) =>
+      Number.isFinite(leg.quantity) &&
+      leg.quantity > 0 &&
+      Number.isFinite(leg.price),
+  );
+  const totalQuantity = validLegs.reduce((sum, leg) => sum + leg.quantity, 0);
+  if (totalQuantity <= 0) return null;
+  return validLegs.reduce((sum, leg) => sum + leg.price * leg.quantity, 0) / totalQuantity;
 }
 
 export function calculateComputedPnl(
@@ -117,20 +132,42 @@ export function computeTradeMetrics(input: TradeCalculationInput): TradeCalculat
     input.initialRiskUsdOverride,
   );
 
-  const hasExit = input.exitPrice !== null && Number.isFinite(input.exitPrice);
-  const grossDelta = hasExit
-    ? calculateGrossDelta(input.direction, input.entryPrice, input.exitPrice as number)
-    : null;
-  const computedPnl = hasExit
-    ? calculateComputedPnl(
-        input.direction,
-        input.entryPrice,
-        input.exitPrice as number,
-        input.quantity,
-        input.contractMultiplier,
-        input.fees,
-      )
-    : null;
+  const exitLegs = input.exitLegs?.filter(
+    (leg) =>
+      Number.isFinite(leg.quantity) &&
+      leg.quantity > 0 &&
+      Number.isFinite(leg.price),
+  ) ?? [];
+  const usesExitLegs = exitLegs.length > 0;
+  const averageExitPrice = usesExitLegs
+    ? calculateAverageExitPrice(exitLegs)
+    : input.exitPrice !== null && Number.isFinite(input.exitPrice)
+      ? input.exitPrice
+      : null;
+  const grossDelta =
+    averageExitPrice !== null
+      ? calculateGrossDelta(input.direction, input.entryPrice, averageExitPrice)
+      : null;
+  const computedPnl =
+    averageExitPrice === null
+      ? null
+      : usesExitLegs
+        ? exitLegs.reduce(
+            (total, leg) =>
+              total +
+              calculateGrossDelta(input.direction, input.entryPrice, leg.price) *
+                leg.quantity *
+                input.contractMultiplier,
+            -input.fees,
+          )
+        : calculateComputedPnl(
+            input.direction,
+            input.entryPrice,
+            averageExitPrice,
+            input.quantity,
+            input.contractMultiplier,
+            input.fees,
+          );
 
   const netPnl =
     input.manualPnlOverride !== null && Number.isFinite(input.manualPnlOverride)
@@ -145,6 +182,7 @@ export function computeTradeMetrics(input: TradeCalculationInput): TradeCalculat
     rewardDistance,
     plannedRR,
     grossDelta,
+    averageExitPrice,
     computedPnl,
     netPnl,
     initialRiskUsd,

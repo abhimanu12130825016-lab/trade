@@ -5,6 +5,7 @@ import type {
   Trade,
   TradeDirection,
   TradeDraft,
+  TradeExit,
   TradingSession,
 } from '../types';
 
@@ -28,6 +29,7 @@ export function tradesToCsv(trades: Trade[]): string {
     'stop_loss',
     'take_profit',
     'exit_price',
+    'exit_legs',
     'quantity',
     'contract_multiplier',
     'fees',
@@ -55,6 +57,7 @@ export function tradesToCsv(trades: Trade[]): string {
       t.stopLoss,
       t.takeProfit,
       t.exitPrice,
+      JSON.stringify(t.exitLegs ?? []),
       t.quantity,
       t.contractMultiplier,
       t.fees,
@@ -151,6 +154,7 @@ export interface CsvColumnMapping {
   stopLoss: string;
   takeProfit: string;
   exitPrice: string;
+  exitLegs: string;
   quantity: string;
   contractMultiplier: string;
   fees: string;
@@ -233,6 +237,7 @@ export function mapCsvRowsToDrafts(
 
       const tpRaw = get(mapping.takeProfit);
       const exitRaw = get(mapping.exitPrice);
+      const exitLegsRaw = get(mapping.exitLegs);
       const pnlRaw = get(mapping.netPnl);
       const openedRaw = get(mapping.openedAt);
       const closedRaw = get(mapping.closedAt);
@@ -245,7 +250,36 @@ export function mapCsvRowsToDrafts(
 
       const nowIso = new Date().toISOString();
       const openedAt = parseDateIso(openedRaw, nowIso);
-      const hasExit = Boolean(exitRaw) || Boolean(pnlRaw);
+      let exitLegs: TradeExit[] = [];
+      if (exitLegsRaw.trim()) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(exitLegsRaw) as unknown;
+        } catch {
+          throw new Error(`Invalid exit_legs JSON in CSV row for ${instrument}.`);
+        }
+        if (!Array.isArray(parsed)) {
+          throw new Error(`exit_legs must be a JSON array in CSV row for ${instrument}.`);
+        }
+        exitLegs = parsed.map((item, index) => {
+          if (
+            typeof item !== 'object' ||
+            item === null ||
+            !('quantity' in item) ||
+            !('price' in item) ||
+            typeof item.quantity !== 'number' ||
+            typeof item.price !== 'number' ||
+            !Number.isFinite(item.quantity) ||
+            !Number.isFinite(item.price) ||
+            item.quantity <= 0 ||
+            item.price <= 0
+          ) {
+            throw new Error(`Invalid exit fill ${index + 1} in CSV row for ${instrument}.`);
+          }
+          return { quantity: item.quantity, price: item.price };
+        });
+      }
+      const hasExit = exitLegs.length > 0 || Boolean(exitRaw) || Boolean(pnlRaw);
       const closedAt = hasExit ? parseDateIso(closedRaw, openedAt) : null;
 
       return {
@@ -256,6 +290,7 @@ export function mapCsvRowsToDrafts(
         stopLoss,
         takeProfit: tpRaw ? toNumber(tpRaw, 0) || null : null,
         exitPrice: exitRaw ? toNumber(exitRaw, 0) || null : null,
+        exitLegs,
         quantity: Math.max(0.0001, toNumber(get(mapping.quantity), 1)),
         contractMultiplier: Math.max(0.0001, toNumber(get(mapping.contractMultiplier), 1)),
         fees: Math.max(0, toNumber(get(mapping.fees), 0)),

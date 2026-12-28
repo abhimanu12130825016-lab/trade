@@ -13,6 +13,7 @@ import type {
   Trade,
   TradeDirection,
   TradeDraft,
+  TradeExit,
   TradeOutcome,
   TradeRuleCheck,
   TradeStatus,
@@ -43,6 +44,7 @@ interface TradeRow {
   stop_loss: number;
   take_profit: number | null;
   exit_price: number | null;
+  exit_legs: TradeExit[] | null;
   quantity: number;
   contract_multiplier: number;
   fees: number;
@@ -114,6 +116,7 @@ const mapTrade = (r: TradeRow): Trade => ({
   stopLoss: Number(r.stop_loss),
   takeProfit: r.take_profit !== null ? Number(r.take_profit) : null,
   exitPrice: r.exit_price !== null ? Number(r.exit_price) : null,
+  exitLegs: r.exit_legs ?? [],
   quantity: Number(r.quantity),
   contractMultiplier: Number(r.contract_multiplier),
   fees: Number(r.fees),
@@ -227,6 +230,7 @@ export class SupabaseRepository implements DataRepository {
       stopLoss: draft.stopLoss,
       takeProfit: draft.takeProfit,
       exitPrice: draft.status === 'CLOSED' ? draft.exitPrice : null,
+      exitLegs: draft.status === 'CLOSED' ? draft.exitLegs : [],
       quantity: draft.quantity,
       contractMultiplier: draft.contractMultiplier,
       fees: draft.fees,
@@ -243,7 +247,8 @@ export class SupabaseRepository implements DataRepository {
       entry_price: draft.entryPrice,
       stop_loss: draft.stopLoss,
       take_profit: draft.takeProfit,
-      exit_price: draft.status === 'CLOSED' ? draft.exitPrice : null,
+      exit_price: draft.status === 'CLOSED' ? calc.averageExitPrice : null,
+      exit_legs: draft.status === 'CLOSED' ? (draft.exitLegs ?? []) : [],
       quantity: draft.quantity,
       contract_multiplier: draft.contractMultiplier,
       fees: draft.fees,
@@ -455,6 +460,7 @@ export class SupabaseRepository implements DataRepository {
         stopLoss: t.stopLoss,
         takeProfit: t.takeProfit,
         exitPrice: t.exitPrice,
+        exitLegs: t.exitLegs,
         quantity: t.quantity,
         contractMultiplier: t.contractMultiplier,
         fees: t.fees,
