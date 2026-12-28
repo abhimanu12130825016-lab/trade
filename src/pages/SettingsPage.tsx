@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Download, RotateCcw, Save, ShieldAlert, Upload } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Download, LogOut, RotateCcw, Save, ShieldAlert, Upload } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { exportBackupJson, exportTradesCsv } from '../lib/csv';
 import { useApp } from '../state/appStore';
@@ -18,6 +19,7 @@ const TIMEZONES = [
 ];
 
 export function SettingsPage() {
+  const navigate = useNavigate();
   const {
     mode,
     profile,
@@ -28,6 +30,7 @@ export function SettingsPage() {
     updateProfile,
     importBackup,
     resetAccountData,
+    exitDemoMode,
     notify,
   } = useApp();
 
@@ -234,6 +237,28 @@ export function SettingsPage() {
           </button>
         </div>
       </form>
+
+      {mode === 'DEMO' && (
+        <section className="flex flex-col justify-between gap-3 rounded-xl border border-hairline bg-panel p-5 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-sm font-semibold text-text-primary">Switch to your account</h2>
+            <p className="text-xs text-text-muted">
+              Exit Demo Mode to sign in or create a Supabase account. Your demo data will be kept.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              exitDemoMode();
+              navigate('/auth');
+            }}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-hairline bg-elevated px-3.5 py-2 text-xs font-medium text-text-primary transition hover:border-cyan-accent/50"
+          >
+            <LogOut className="h-3.5 w-3.5 text-cyan-accent" />
+            Exit Demo &amp; Sign In
+          </button>
+        </section>
+      )}
 
       {/* Backups */}
       <section className="space-y-3 rounded-xl border border-hairline bg-panel p-5">
