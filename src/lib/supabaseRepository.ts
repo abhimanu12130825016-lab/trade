@@ -172,7 +172,27 @@ export class SupabaseRepository implements DataRepository {
     private readonly userId: string,
   ) {}
 
+  private async ensureProfile(): Promise<ProfileRow> {
+    const { data, error } = await this.client
+      .from('profiles')
+      .select('*')
+      .eq('id', this.userId)
+      .maybeSingle();
+
+    if (!error && data) return data as ProfileRow;
+    if (error) throw error;
+
+    const { data: created, error: createError } = await this.client
+      .from('profiles')
+      .insert({ id: this.userId })
+      .select('*')
+      .single();
+    if (createError) throw createError;
+    return created as ProfileRow;
+  }
+
   async loadSnapshot(): Promise<WorkspaceSnapshot> {
+    await this.ensureProfile();
     const [profileRes, tradesRes, rulesRes, trcRes, drcRes] = await Promise.all([
       this.client.from('profiles').select('*').eq('id', this.userId).single(),
       this.client.from('trades').select('*').eq('user_id', this.userId).order('opened_at', { ascending: false }),
@@ -217,12 +237,8 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async upsertTrade(draft: TradeDraft): Promise<{ trade: Trade; checks: TradeRuleCheck[] }> {
-    const { data: profileData } = await this.client
-      .from('profiles')
-      .select('be_tolerance_usd')
-      .eq('id', this.userId)
-      .single();
-    const beToleranceUsd = Number(profileData?.be_tolerance_usd ?? 2);
+    const profile = await this.ensureProfile();
+    const beToleranceUsd = Number(profile.be_tolerance_usd ?? 2);
 
     const calc = computeTradeMetrics({
       direction: draft.direction,

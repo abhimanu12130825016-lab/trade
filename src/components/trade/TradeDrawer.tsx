@@ -64,6 +64,13 @@ function parseOptionalNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function datetimeInputToIso(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
 interface ExitLegInput {
   quantity: string;
   price: string;
@@ -319,6 +326,17 @@ export function TradeDrawer() {
       setFormError('Instrument symbol is required.');
       return;
     }
+    const openedAtIso = datetimeInputToIso(openedAt);
+    if (!openedAtIso) {
+      setFormError('Opened At must be a valid date and time.');
+      return;
+    }
+    const closedAtIso =
+      status === 'CLOSED' ? datetimeInputToIso(closedAt || openedAt) : null;
+    if (status === 'CLOSED' && !closedAtIso) {
+      setFormError('Closed At must be a valid date and time.');
+      return;
+    }
     if (entryNum <= 0 || slNum <= 0) {
       setFormError('Entry Price and Stop Loss must be greater than 0.');
       return;
@@ -371,8 +389,8 @@ export function TradeDrawer() {
         fees: feesNum,
         initialRiskUsd: riskOvNum,
         manualPnlOverride: status === 'CLOSED' ? pnlOvNum : null,
-        openedAt: new Date(openedAt).toISOString(),
-        closedAt: status === 'CLOSED' ? new Date(closedAt || openedAt).toISOString() : null,
+        openedAt: openedAtIso,
+        closedAt: closedAtIso,
         session,
         setupTag,
         emotion,
