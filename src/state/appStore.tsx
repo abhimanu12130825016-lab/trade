@@ -429,7 +429,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loading,
     error,
     session,
-    isSupabaseReady: isSupabaseConfigured,
+    isSupabaseReady: isSupabaseConfigured(),
     profile,
     trades,
     filteredTrades,

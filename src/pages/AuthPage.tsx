@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Terminal } from 'lucide-react';
-import { getSupabaseClient } from '../lib/supabase';
+import { AlertCircle, ArrowLeft, CheckCircle2, Settings, Terminal } from 'lucide-react';
+import { getSupabaseClient, getStoredSupabaseConfig, saveSupabaseConfig } from '../lib/supabase';
 import { useApp } from '../state/appStore';
 
 type AuthTab = 'SIGN_IN' | 'SIGN_UP' | 'RESET';
@@ -15,6 +15,22 @@ export function AuthPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+
+  const [showConfig, setShowConfig] = useState(false);
+  const storedConfig = getStoredSupabaseConfig();
+  const [configUrl, setConfigUrl] = useState(storedConfig.url);
+  const [configKey, setConfigKey] = useState(storedConfig.anonKey);
+
+  const handleSaveConfig = (e: FormEvent) => {
+    e.preventDefault();
+    saveSupabaseConfig(configUrl, configKey);
+    setShowConfig(false);
+    setMessage({
+      type: 'success',
+      text: 'Supabase credentials saved successfully. Connection updated!',
+    });
+    window.location.reload();
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,13 +105,57 @@ export function AuthPage() {
 
           {!isSupabaseReady && (
             <div className="mb-4 rounded-lg border border-amber-warn/30 bg-amber-warn/10 p-3 text-xs text-amber-warn">
-              <p className="font-semibold">Supabase Not Connected</p>
-              <p className="mt-1 text-[11px] text-text-primary/80">
-                Set <code className="rounded bg-obsidian px-1 py-0.5">VITE_SUPABASE_URL</code> and{' '}
-                <code className="rounded bg-obsidian px-1 py-0.5">VITE_SUPABASE_ANON_KEY</code> in
-                your <code className="rounded bg-obsidian px-1 py-0.5">.env</code> file to enable
-                cloud accounts, or jump straight into Demo Mode below.
-              </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Supabase Not Connected</p>
+                  <p className="mt-1 text-[11px] text-text-primary/80">
+                    Set <code className="rounded bg-obsidian px-1 py-0.5">VITE_SUPABASE_URL</code> and{' '}
+                    <code className="rounded bg-obsidian px-1 py-0.5">VITE_SUPABASE_ANON_KEY</code> in
+                    your <code className="rounded bg-obsidian px-1 py-0.5">.env</code> file, configure them below, or use Demo Mode.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowConfig(!showConfig)}
+                  className="shrink-0 rounded bg-amber-warn/20 px-2 py-1 text-[11px] font-semibold text-amber-warn transition hover:bg-amber-warn/30"
+                >
+                  <Settings className="inline h-3 w-3 mr-1" />
+                  {showConfig ? 'Hide Setup' : 'Configure'}
+                </button>
+              </div>
+
+              {showConfig && (
+                <form onSubmit={handleSaveConfig} className="mt-3 space-y-2 border-t border-amber-warn/20 pt-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-text-primary">Supabase URL</label>
+                    <input
+                      type="text"
+                      required
+                      value={configUrl}
+                      onChange={(e) => setConfigUrl(e.target.value)}
+                      placeholder="https://xyz.supabase.co"
+                      className="w-full rounded border border-hairline bg-obsidian px-2 py-1 text-xs text-text-primary focus:border-cyan-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-text-primary">Supabase Anon / Publishable Key</label>
+                    <input
+                      type="password"
+                      required
+                      value={configKey}
+                      onChange={(e) => setConfigKey(e.target.value)}
+                      placeholder="eyJ..."
+                      className="w-full rounded border border-hairline bg-obsidian px-2 py-1 text-xs text-text-primary focus:border-cyan-accent focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full rounded bg-cyan-accent py-1.5 text-xs font-semibold text-obsidian transition hover:brightness-110"
+                  >
+                    Save &amp; Connect Supabase
+                  </button>
+                </form>
+              )}
             </div>
           )}
 
