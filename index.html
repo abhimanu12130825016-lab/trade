@@ -12,6 +12,8 @@
     />
   </head>
   <body class="bg-[#07090F] text-[#E6EDF3] antialiased selection:bg-[#06B6D4]/30 selection:text-[#E6EDF3]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
     <script>
       if (
         window.location.hostname.endsWith('.github.io') &&
@@ -21,7 +23,5 @@
         window.location.replace(`${path}dist/`);
       }
     </script>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
