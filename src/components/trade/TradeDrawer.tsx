@@ -386,14 +386,17 @@ export function TradeDrawer() {
         })),
       });
       closeTradeDrawer();
-   
-} catch (err) {
-  setFormError(
-    typeof err === 'object' && err !== null && 'message' in err
-      ? String(err.message)
-      : 'Failed to save trade.'
-  );
-}
+    } catch (err) {
+      setFormError(
+        typeof err === 'object' && err !== null && 'message' in err
+          ? String(err.message)
+          : 'Failed to save trade.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const riskPct = balance > 0 ? (liveCalc.initialRiskUsd / balance) * 100 : 0;
 
   return (
