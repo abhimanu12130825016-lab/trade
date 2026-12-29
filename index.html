@@ -12,6 +12,15 @@
     />
   </head>
   <body class="bg-[#07090F] text-[#E6EDF3] antialiased selection:bg-[#06B6D4]/30 selection:text-[#E6EDF3]">
+    <script>
+      if (
+        window.location.hostname.endsWith('.github.io') &&
+        document.querySelector('script[src="/src/main.tsx"]')
+      ) {
+        const path = window.location.pathname.replace(/\/?$/, '/');
+        window.location.replace(`${path}dist/`);
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
